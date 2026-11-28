@@ -1,6 +1,6 @@
 # ConteoObjetos — laboratorio YOLO26
 
-Versión 0.1.0. Laboratorio local de detección, tracking, etiquetado y entrenamiento de objetos y personas. Independiente de CONTEOPERSONAS.
+Versión 0.2.0. Laboratorio local de detección, tracking, etiquetado y entrenamiento de objetos y personas. Independiente de CONTEOPERSONAS.
 
 ## Instalar en Windows
 Requisitos: Git y Python 3.12 de 64 bits. En PowerShell:
@@ -21,6 +21,24 @@ El instalador permite elegir CPU o NVIDIA CUDA 12.8 (requiere controlador compat
 ```
 
 También acepta una imagen. ESC/Q cierra la visualización. --device cpu fuerza CPU, --device 0 usa GPU. El conteo es por fotograma, no acumulado ni entradas/salidas. Los IDs de tracking son temporales, no identidades.
+
+## Interfaz grafica V0.2.0
+
+Si ya instalaste las dependencias, no reinstales PyTorch ni pip. Desde la raiz:
+
+```powershell
+git pull origin master
+.\.venv\Scripts\python.exe interfaz.py
+```
+
+O ejecuta abrir.bat. Tkinter viene con la instalacion normal de Python para Windows. Pillow, psutil y NVML se utilizan desde las dependencias de Ultralytics; para metricas NVIDIA, si no esta presente, instalar nvidia-ml-py. La temperatura y VRAM dependen del controlador.
+
+- Camara: elegir RTSP, IP, puerto, stream1/stream2, usuario y clave de cuenta de camara Tapo. Guardar configuracion conserva los parametros no secretos en config.local.json (ignorado por Git); la clave se ingresa al abrir. No pegar URL completa en el campo host.
+- Deteccion: modelo, CPU/CUDA, umbral, resolucion y clases COCO o personalizadas (nombres originales o IDs separados por coma); dejar clases vacio para todas. Aplicar cambios deteniendo e iniciando nuevamente. Webcam mediante indice 0; tambien imagenes o videos locales. Los FPS mostrados son procesados, no FPS garantizados de la camara.
+- Dataset: crear clases en su pestana antes de capturar. Capturas manuales o automaticas guardan el fotograma ORIGINAL sin cajas. Elegir train o val; separar sesiones de captura, no fotogramas casi identicos.
+- Etiquetar: detener deteccion y abrir editor de train o val; controles indicados en la pestana. Se usa el editor OpenCV existente en ventana separada.
+- Entrenar: detener deteccion; ajustar parametros; consola muestra avance. Validacion muestra mAP50 y mAP50-95; comparar manualmente modelos con el mismo dataset. Historial lista pesos locales y permite seleccionarlos para una nueva deteccion.
+- Limites: un dataset activo, una fuente/tarea a la vez; sin reconexion automatica ni conteo acumulado. El aprendizaje requiere etiquetas y entrenamiento explicitos. La interfaz no guarda contrasenas; OpenCV puede emitir diagnosticos RTSP en la consola, no compartirlos sin ocultar credenciales.
 
 ## Enseñar objetos propios
 ```powershell
