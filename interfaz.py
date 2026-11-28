@@ -99,6 +99,7 @@ class App:
         self.stop_event = threading.Event()
         self.thread = None
         self.frames = queue.Queue(maxsize=1)
+        self.live_changes = queue.Queue(maxsize=1)
         self.events = queue.Queue()
         self.raw = self.annotated = None
         self.image_ref = None
@@ -147,8 +148,17 @@ class App:
         live, data, train = [ttk.Frame(self.tabs, padding=10) for _ in range(3)]
         for tab, label in [(live, "Camara y deteccion"), (data, "Dataset y etiquetado"), (train, "Entrenamiento y evaluacion")]:
             self.tabs.add(tab, text=label)
-        left = ttk.Frame(live)
-        left.pack(side="left", fill="y", padx=(0, 10))
+        side = ttk.Frame(live)
+        side.pack(side="left", fill="y", padx=(0, 10))
+        canvas = tk.Canvas(side, width=345, highlightthickness=0)
+        scrollbar = ttk.Scrollbar(side, orient="vertical", command=canvas.yview)
+        canvas.configure(yscrollcommand=scrollbar.set)
+        scrollbar.pack(side="right", fill="y")
+        canvas.pack(side="left", fill="y", expand=True)
+        left = ttk.Frame(canvas)
+        panel = canvas.create_window((0, 0), window=left, anchor="nw")
+        left.bind("<Configure>", lambda e: canvas.configure(scrollregion=canvas.bbox("all")))
+        canvas.bind("<Configure>", lambda e: canvas.itemconfigure(panel, width=e.width))
         camera = ttk.LabelFrame(left, text="Fuente de video", padding=5)
         camera.pack(fill="x")
         self.field(camera, 0, "Tipo", "kind", ["RTSP", "Archivo / Webcam"])
@@ -160,7 +170,7 @@ class App:
         self.field(camera, 6, "Archivo / indice", "source")
         ttk.Button(camera, text="Buscar imagen / video", command=self.choose_source).grid(row=7, columnspan=2, sticky="ew", pady=3)
         ttk.Button(camera, text="Guardar configuracion (sin clave)", command=self.save_settings).grid(row=8, columnspan=2, sticky="ew", pady=3)
-        detect = ttk.LabelFrame(left, text="Inferencia (aplicar al iniciar)", padding=5)
+        detect = ttk.LabelFrame(left, text="Inferencia y ajustes", padding=5)
         detect.pack(fill="x", pady=6)
         self.field(detect, 0, "Modelo", "model")
         ttk.Button(detect, text="Elegir pesos .pt", command=self.choose_model).grid(row=1, columnspan=2, sticky="ew")
@@ -172,6 +182,7 @@ class App:
         ttk.Checkbutton(detect, text="Tracking ByteTrack", variable=self.vars["tracking"]).grid(row=7, columnspan=2, sticky="w")
         actions = ttk.Frame(detect)
         actions.grid(row=8, columnspan=2, sticky="ew", pady=5)
+        ttk.Button(detect, text="Aplicar confianza / resolucion / clases", command=self.apply_live).grid(row=9, columnspan=2, sticky="ew")
         ttk.Button(actions, text="Iniciar", command=self.start).pack(side="left", expand=True, fill="x")
         ttk.Button(actions, text="Detener", command=self.stop).pack(side="left", expand=True, fill="x")
         capture = ttk.LabelFrame(left, text="Capturas originales (sin cajas)", padding=5)
@@ -290,10 +301,24 @@ class App:
             return
         self.raw = self.annotated = None
         self.last_frame_id = self.last_saved_id = None
+        while not self.live_changes.empty():
+            self.live_changes.get_nowait()
         self.stop_event.clear()
         self.status.set("Conectando / cargando modelo...")
         self.thread = threading.Thread(target=self.detect_worker, args=args, daemon=True)
         self.thread.start()
+
+    def apply_live(self):
+        try:
+            conf, size = float(self.val("conf")), int(self.val("imgsz"))
+            if not 0 < conf <= 1 or not 32 <= size <= 1536:
+                raise ValueError("Confianza 0-1 y resolucion 32-1536.")
+            if self.thread and self.thread.is_alive():
+                put_latest(self.live_changes, (conf, size, self.val("classes")))
+            else:
+                self.status.set("Ajustes listos para la proxima deteccion")
+        except ValueError as exc:
+            messagebox.showerror("Ajustes", str(exc))
 
     def stop(self):
         self.vars["auto"].set(False)
@@ -323,6 +348,16 @@ class App:
             fps = 0.0
             seq = 0
             while not self.stop_event.is_set():
+                try:
+                    new_conf, new_size, new_spec = self.live_changes.get_nowait()
+                    try:
+                        new_classes = model_classes(model, new_spec)
+                        conf, size, classes = new_conf, new_size, new_classes
+                        self.events.put(("status", "Ajustes de inferencia aplicados"))
+                    except ValueError as exc:
+                        self.events.put(("error", str(exc)))
+                except queue.Empty:
+                    pass
                 if not still:
                     ok, frame = cap.read()
                     if not ok:
