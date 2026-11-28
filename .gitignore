@@ -12,3 +12,5 @@ runs/
 *.jpeg
 *.png
 .env
+config.local.json
+*.log
